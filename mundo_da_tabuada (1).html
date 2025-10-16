@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Mundo da Tabuada</title>
+  <style>
+    :root{
+      --bg:#E8F6FF; --card:#FFFFFF; --accent:#6CC6A0; --muted:#6B7280; --accent2:#7C6CFF;
+      --glass: rgba(255,255,255,0.6);
+      font-family: Inter, system-ui, -apple-system, Roboto, 'Segoe UI', 'Helvetica Neue', Arial;
+    }
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,var(--bg),#F8F3FF);}
+    .app{max-width:1100px;margin:20px auto;padding:20px;}
+    header{display:flex;align-items:center;gap:16px}
+    h1{margin:0;font-size:28px}
+    .sub{color:var(--muted)}
+
+    .map{display:grid;grid-template-columns:repeat(5,1fr);gap:18px;margin-top:18px}
+    .house{background:linear-gradient(180deg,var(--card),#FEFEFF);border-radius:14px;padding:16px;box-shadow:0 6px 18px rgba(15,23,42,0.08);cursor:pointer;position:relative;min-height:120px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;transition:transform .2s ease}
+    .house:hover{transform:scale(1.04)}
+    .house.locked{opacity:0.5;filter:grayscale(0.1)}
+    .house .emoji{font-size:36px;margin-bottom:6px}
+    .house .title{font-weight:700}
+    .house .num{font-size:18px;color:var(--muted)}
+    .house .progress{height:8px;background:#F1F5F9;border-radius:8px;overflow:hidden;margin-top:10px;width:100%}
+    .progress > i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));width:0%}
+    .badge{position:absolute;right:12px;top:12px;background:var(--glass);padding:6px 10px;border-radius:999px;font-weight:600}
+
+    .panel{margin-top:20px;background:var(--card);border-radius:12px;padding:16px;box-shadow:0 8px 24px rgba(15,23,42,0.06)}
+    .question{font-size:22px;font-weight:700;text-align:center}
+    .options{display:flex;gap:12px;margin-top:12px;flex-wrap:wrap;justify-content:center}
+    .opt{flex:1;min-width:160px;padding:12px;border-radius:10px;border:2px solid #EEF2FF;background:#FFF;cursor:pointer;text-align:center;font-weight:700;max-width:200px}
+    .opt.correct{border-color:#34D399}
+    .opt.wrong{border-color:#FB7185}
+
+    .controls{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap;justify-content:center}
+    button{background:var(--accent);border:none;color:#fff;padding:10px 14px;border-radius:10px;cursor:pointer}
+    button.ghost{background:transparent;color:var(--muted);border:1px solid #E6E9EE}
+
+    .avatar{width:80px;height:80px;border-radius:12px;background:linear-gradient(135deg,#FFDCA8,#FFB3B3);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:32px;color:#2B2B2B}
+
+    footer{margin-top:18px;color:var(--muted);font-size:14px;text-align:center}
+
+    @media (max-width:720px){.map{grid-template-columns:repeat(2,1fr)}.opt{min-width:120px}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="avatar" id="avatar">A</div>
+      <div>
+        <h1>Mundo da Tabuada</h1>
+        <div class="sub">Multiplicação 1–10 • Lúdico • Didático • Offline</div>
+      </div>
+    </header>
+
+    <section class="map" id="map"></section>
+
+    <section class="panel" id="panel">
+      <div class="question" id="question">Escolha uma casa para começar</div>
+      <div class="options" id="options"></div>
+      <div class="controls">
+        <button id="nextBtn" class="ghost">Próxima</button>
+        <button id="repeatBtn">Repetir</button>
+        <button id="resetProgress" class="ghost">Resetar</button>
+      </div>
+      <div class="sub" id="status" style="text-align:center;margin-top:10px"></div>
+      <div id="stars" style="text-align:center;margin-top:6px">★☆☆</div>
+    </section>
+
+    <footer>
+      <div>Dica: errou? A pergunta volta ao final até você acertar — prática por repetição.</div>
+      <div style="margin-top:6px">Modo offline: salve este arquivo (.html) e abra no navegador.</div>
+    </footer>
+  </div>
+
+  <script>
+    const TABUADAS = Array.from({length:10},(_,i)=>i+1);
+    const EMOJIS = ['🌞','🌳','🏠','🌈','🐱','🍎','🐢','⭐','🦋','🚀'];
+    const state = {current:null,moduleQueue:[],progress:{},unlocked:new Set([1]),stars:{}};
+
+    function load(){try{const s=JSON.parse(localStorage.getItem('mundoTabuada_v1')||'{}');Object.assign(state,s);if(!state.unlocked)state.unlocked=new Set([1]);else state.unlocked=new Set(state.unlocked);}catch(e){}}
+    function save(){const copy={...state,unlocked:Array.from(state.unlocked)};localStorage.setItem('mundoTabuada_v1',JSON.stringify(copy));}
+    load();
+
+    const mapEl=document.getElementById('map'),qEl=document.getElementById('question'),optEl=document.getElementById('options'),statusEl=document.getElementById('status'),starsEl=document.getElementById('stars');
+
+    function renderMap(){mapEl.innerHTML='';TABUADAS.forEach(n=>{const div=document.createElement('button');div.className='house';if(!state.unlocked.has(n))div.classList.add('locked');div.innerHTML=`<div class="emoji">${EMOJIS[n-1]}</div><div class="title">Casa do ${n}</div><div class="num">Tabuada do ${n}</div><div class="progress"><i style="width:${(state.progress?.[n]?.totalDone||0)/10*100}%"></i></div><div class="badge">${state.stars?.[n]||0}★</div>`;div.addEventListener('click',()=>{if(state.unlocked.has(n)){startModule(n)}else{shake(div)}});mapEl.appendChild(div);});}
+
+    function startModule(n){state.current=n;const list=[];for(let i=1;i<=10;i++)list.push({a:n,b:i,ans:n*i});shuffle(list);state.moduleQueue=list;if(!state.progress[n])state.progress[n]={totalDone:0,correct:0,attempts:0};save();renderModule();}
+
+    function renderModule(){if(!state.current){qEl.textContent='Escolha uma casa para começar';optEl.innerHTML='';statusEl.textContent='';updateStars();return;}
+      if(state.moduleQueue.length===0){qEl.textContent=`Parabéns — Tabuada do ${state.current} concluída! 🎉`;optEl.innerHTML='<div style="width:100%;text-align:center;padding:18px">Comemoração! 🎊</div>';const next=state.current+1;if(next<=10)state.unlocked.add(next);const p=state.progress[state.current];const ratio=p.correct/p.attempts||0;let earned=ratio>=0.9?3:ratio>=0.7?2:1;state.stars[state.current]=earned;save();renderMap();updateStars();return;}
+      const q=state.moduleQueue[0];qEl.textContent=`${q.a} × ${q.b} = ?`;statusEl.textContent=`Restam ${state.moduleQueue.length} perguntas`;renderOptions(q);}
+
+    function renderOptions(q){optEl.innerHTML='';const correct=q.ans;const opts=new Set([correct]);while(opts.size<3){const delta=Math.floor(Math.random()*10)-5;opts.add(Math.max(0,correct+delta+(Math.random()<0.5?1:0)));}const arr=Array.from(opts);shuffle(arr);arr.forEach(val=>{const b=document.createElement('div');b.className='opt';b.textContent=val;b.addEventListener('click',()=>selectOption(b,val,q));optEl.appendChild(b);});}
+
+    function selectOption(btn,val,q){const n=state.current;state.progress[n].attempts=(state.progress[n].attempts||0)+1;if(val===q.ans){btn.classList.add('correct');state.progress[n].correct=(state.progress[n].correct||0)+1;state.progress[n].totalDone=(state.progress[n].totalDone||0)+1;state.moduleQueue.shift();playSound('win');}else{btn.classList.add('wrong');state.moduleQueue.push(state.moduleQueue.shift());playSound('wrong');}save();setTimeout(renderModule,700);renderMap();}
+
+    function updateStars(){const s=state.stars[state.current]||0;starsEl.textContent=['☆☆☆','★☆☆','★★☆','★★★'][s];}
+
+    document.getElementById('nextBtn').onclick=()=>{if(state.moduleQueue.length>0){state.moduleQueue.push(state.moduleQueue.shift());save();renderModule();}};
+    document.getElementById('repeatBtn').onclick=()=>{if(state.current)startModule(state.current);};
+    document.getElementById('resetProgress').onclick=()=>{if(confirm('Resetar todo progresso?')){localStorage.removeItem('mundoTabuada_v1');location.reload();}};
+
+    function shake(el){el.animate([{transform:'translateX(0)'},{transform:'translateX(-6px)'},{transform:'translateX(6px)'},{transform:'translateX(0)'}],{duration:400});}
+    function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}}
+    const audioCtx=window.AudioContext?new AudioContext():null;
+    function playSound(kind){if(!audioCtx)return;const o=audioCtx.createOscillator();const g=audioCtx.createGain();o.connect(g);g.connect(audioCtx.destination);o.type='sine';if(kind==='win'){o.frequency.value=880;g.gain.value=0.06;}else{o.frequency.value=220;g.gain.value=0.05;}o.start();setTimeout(()=>{o.stop()},120);}
+
+    document.getElementById('avatar').addEventListener('click',()=>{const colors=['#FFDCA8','#FFB3B3','#CDE8FF','#D6F6E9','#FDE2FF'];const initials=prompt('Digite a inicial do nome da criança (ex: A)');if(initials!==null){document.getElementById('avatar').textContent=initials.trim().substring(0,1).toUpperCase();document.getElementById('avatar').style.background=colors[Math.floor(Math.random()*colors.length)];}});
+
+    renderMap();renderModule();
+  </script>
+</body>
+</html>
